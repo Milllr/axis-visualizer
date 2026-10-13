@@ -34,7 +34,12 @@ const playbackBarContainer = document.getElementById('playback-bar') as HTMLDivE
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setClearColor(0x111111);
+renderer.setClearColor(0xdfeaf5);
+// a sunny day: filmic tone mapping (applied at the end of each panel's composer) and soft sun shadows
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 0.85;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 
 function resizeCanvas(): void {
   const parent = canvas.parentElement!;
@@ -91,6 +96,8 @@ function addPanel(): void {
 
   const panelScene = createPanelScene(canvas);
   const figure = createFigure(true);
+  // the skier throws its shadow on the snow or the grass (its ghosts do not)
+  figure.group.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; });
   panelScene.scene.add(figure.group);
   const overlays = createOverlays();
   panelScene.scene.add(overlays.group);
@@ -204,6 +211,7 @@ function animate(): void {
     panel.overlays.update(baked, frame, flags);
     panel.panelScene.setBedDepth(baked.config.mode === 'trampoline' ? frame.bedDepth : 0);
     if (follow) panel.panelScene.follow(frame.pivotPos);
+    panel.panelScene.setFocus(frame.pivotPos);
     panel.ui.updateReadout(frame);
   }
 
@@ -223,4 +231,5 @@ addPanel();
 animate();
 
 // debug handle for the console
-(window as unknown as { axisviz: unknown }).axisviz = { panels, flags };
+// panels and flags for tooling (the demo reel drives the app through them); THREE so a tool can add to a scene
+(window as unknown as { axisviz: unknown }).axisviz = { panels, flags, THREE, renderer };

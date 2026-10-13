@@ -34,6 +34,8 @@ a double or triple is a chain of corks and you choose how the heading is shared 
 - multi panel view, compare up to 4 tricks side by side
 - cork split per panel for doubles and triples
 - skis or trampoline scene per panel, same timing so panels stay in sync
+- a bluebird day for skis (the jump sits on a ridge with a range across the valley) and a sunny field for the trampoline, one sun casting the skier's shadow, a soft bloom on what it lights brightest
+- light frosted glass controls over the view
 - playback with scrubbing and speeds from 0.1x to 2x
 - overlays: ghosts, momentum arrow, spin axis, rotation disk, body frame, center of mass, head path, cork ribbon, flight path
 - switch stance and left or right side for every trick that has one
