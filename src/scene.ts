@@ -72,13 +72,20 @@ function buildSkiTerrain(k: KickerParams): THREE.Group {
   lane.castShadow = false;
   g.add(lane);
 
+  // the lines sit 8 mm off the surface along its normal (up on the slopes, out from the table's
+  // vertical face), so on the face they no longer fight it in depth
+  const lift = profile.map((p, i) => {
+    const a = profile[Math.max(0, i - 1)], b = profile[Math.min(profile.length - 1, i + 1)];
+    const tz = b.z - a.z, ty = b.y - a.y, l = Math.hypot(tz, ty) || 1;
+    return { z: p.z - (ty / l) * 0.008, y: p.y + (tz / l) * 0.008 };
+  });
   // edge lines so the profile reads from any angle
   for (const x of [-half, half]) {
-    const pts = profile.map((p) => new THREE.Vector3(x, p.y + 0.005, p.z));
+    const pts = lift.map((p) => new THREE.Vector3(x, p.y, p.z));
     g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: SNOW_EDGE })));
   }
   // center line down the hill
-  const center = profile.map((p) => new THREE.Vector3(0, p.y + 0.005, p.z));
+  const center = lift.map((p) => new THREE.Vector3(0, p.y, p.z));
   const centerLine = new THREE.Line(
     new THREE.BufferGeometry().setFromPoints(center),
     new THREE.LineDashedMaterial({ color: LANE_LINE, dashSize: 0.3, gapSize: 0.2 }),
