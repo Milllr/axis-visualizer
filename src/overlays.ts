@@ -129,7 +129,7 @@ export function createOverlays(): Overlays {
   group.add(lArrow);
   const lNeg = new THREE.Line(
     new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, -1, 0)]),
-    new THREE.LineBasicMaterial({ color: 0xff6a1a, transparent: true, opacity: 0.45 }),
+    new THREE.LineBasicMaterial({ color: 0xff6a1a, transparent: true, opacity: 0.35 }),
   );
   group.add(lNeg);
 
