@@ -15,7 +15,7 @@ import { createNoise2D, fbm, ridged } from './noise';
 
 // the sun: high and off to the side of the usual working view, so the skier is
 // modelled in light and shade and its shadow falls where the camera sees it
-const SUN_AZ = 250 * Math.PI / 180;
+const SUN_AZ = 280 * Math.PI / 180;
 const SUN_EL = 40 * Math.PI / 180;
 export const SUN_DIR = new THREE.Vector3(
   Math.cos(SUN_EL) * Math.sin(SUN_AZ),
@@ -405,7 +405,8 @@ const skiCache = new Map<string, SkiWorld>();
 const kickerKey = (k: KickerParams) => `${k.speed}|${k.knuckleZ}|${k.lipLength}|${k.deckDrop}|${k.landingLength}|${k.transitionRadius}`;
 
 // matte surfaces, so Lambert: the same light as a rough standard material at a fraction of the cost
-const snowNear = new THREE.MeshLambertMaterial({ vertexColors: true });
+// pushed back a touch in depth, so where it runs under the table's own faces the table wins
+const snowNear = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 });
 const snowFar = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
 const pineMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
 
@@ -527,8 +528,9 @@ function buildSkiWorld(k: KickerParams): SkiWorld {
     if (Math.abs(x) < 15) return null;
     if (x < 0 && z > -25 && r < 170) return null;
     if (x > -30 && x < 80 && z < -8 && z > -300) return null;
-    // nor in the near stand right of the table, which the lens looks past into the sky
-    if (x > 12 && x < 34 && z > -22 && z < 10) return null;
+    // nor right of the table and the landing, where the lens looks past into the sky and
+    // follows the skier down
+    if (x > 12 && x < 34 && z > -22 && z < 75) return null;
     if (noise(x / 60, z / 60) < 0.05) return null;
     return { x, z, s: 0.7 + rand() * 0.7 };
   }, H);
@@ -545,22 +547,23 @@ function grassTexture(): THREE.CanvasTexture {
   const cv = document.createElement('canvas');
   cv.width = cv.height = S;
   const ctx = cv.getContext('2d')!;
-  ctx.fillStyle = '#56962f';
+  ctx.fillStyle = '#5a9338';
   ctx.fillRect(0, 0, S, S);
   const rand = seeded(5);
   // blades: short strokes in a spread of greens, lighter at the tips
   for (let i = 0; i < 16000; i++) {
     const x = rand() * S, y = rand() * S;
     const len = 4 + rand() * 10, lean = (rand() - 0.5) * 4;
-    const g = 118 + Math.floor(rand() * 80), r = 52 + Math.floor(rand() * 60), b = 18 + Math.floor(rand() * 28);
+    const g = 116 + Math.floor(rand() * 70), r = 66 + Math.floor(rand() * 56), b = 38 + Math.floor(rand() * 30);
     ctx.strokeStyle = `rgba(${r},${g},${b},${0.5 + rand() * 0.45})`;
     ctx.lineWidth = 1 + rand() * 1.3;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + lean, y - len); ctx.stroke();
   }
-  for (let i = 0; i < 90; i++) {
+  // a few soft flowers, not pinpoints (pinpoints crawl when the lens moves)
+  for (let i = 0; i < 36; i++) {
     const x = rand() * S, y = rand() * S;
-    ctx.fillStyle = rand() < 0.6 ? 'rgba(255,255,248,0.95)' : 'rgba(255,212,50,0.95)';
-    ctx.beginPath(); ctx.arc(x, y, 1.5 + rand() * 1.3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = rand() < 0.6 ? 'rgba(255,255,244,0.55)' : 'rgba(255,214,70,0.55)';
+    ctx.beginPath(); ctx.arc(x, y, 2.6 + rand() * 1.6, 0, Math.PI * 2); ctx.fill();
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -680,7 +683,9 @@ export function createEnvironment(scene: THREE.Scene): Environment {
     if (w === ski) return;
     skiGroup.clear();
     ski = w;
-    skiGroup.add(w.near, w.far, w.trees);
+    // the geometry and materials are shared by every panel, the objects are not: an object has
+    // one parent, so adding the cached ones here would take them out of the panel that had them
+    skiGroup.add(w.near.clone(), w.far.clone(), w.trees.clone());
   };
   const apply = () => {
     const L = LOOK[mode];
@@ -690,7 +695,7 @@ export function createEnvironment(scene: THREE.Scene): Environment {
     skiGroup.visible = mode === 'skis';
     fieldGroup.visible = mode === 'trampoline';
     if (mode === 'skis') buildSki();
-    else if (!fieldGroup.children.length) { fieldCache ??= buildField(); fieldGroup.add(fieldCache.ground, fieldCache.trees); }
+    else if (!fieldGroup.children.length) { fieldCache ??= buildField(); fieldGroup.add(fieldCache.ground.clone(), fieldCache.trees.clone()); }
     if (prepared) showSky();
   };
   apply();

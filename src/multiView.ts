@@ -69,7 +69,9 @@ function postFor(renderer: THREE.WebGLRenderer, panel: PanelScene, w: number, h:
     const samples = pr >= 2 ? 0 : 4;
     const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples }));
     composer.addPass(new RenderPass(panel.scene, panel.camera));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.3, 0.5, 2.0);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.3, 0.25, 2.0);
+    // a soft knee instead of the pass's near hard cut, so a glow grows and fades with what makes it
+    (bloom.highPassUniforms as Record<string, { value: number }>).smoothWidth.value = 0.8;
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
     p = { composer, bloom, w: 0, h: 0, pr: 0 };
