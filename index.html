@@ -5,10 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>axis visualizer</title>
     <style>
+      /*
+       * Light and glassy: the bar is a glossy strip, each panel's controls are frosted
+       * glass over the 3d view, which runs on underneath them. Every size, padding and
+       * font is what it always was; only the surfaces and colours changed.
+       */
+      :root {
+        --ink: #17293d;
+        --ink-2: #3e546c;
+        --ink-3: #5f7389;
+        --blue: #2273dc;
+        --line: rgba(32, 72, 122, 0.2);
+      }
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body { 
         width: 100%; height: 100%; overflow: hidden;
-        background: #111; color: #aaa;
+        background: #e6eef7; color: var(--ink-2);
         font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
         font-size: 12px;
       }
@@ -26,59 +38,62 @@
         align-items: center;
         gap: 8px;
         padding: 6px 10px;
-        background: #1a1a1a;
-        border-bottom: 1px solid #282828;
+        background: linear-gradient(180deg, #fdfeff 0%, #eef4fb 55%, #e2ebf6 100%);
+        border-bottom: 1px solid rgba(32, 72, 122, 0.16);
+        box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 4px 14px rgba(20, 60, 110, 0.10);
         flex-shrink: 0;
         z-index: 10;
       }
 
       button {
-        background: #222;
-        color: #aaa;
-        border: 1px solid #333;
+        background: linear-gradient(180deg, #ffffff 0%, #f1f6fc 50%, #e2ebf6 100%);
+        color: var(--ink);
+        border: 1px solid var(--line);
         padding: 4px 10px;
         font-family: inherit;
         font-size: 11px;
         cursor: pointer;
-        border-radius: 2px;
+        border-radius: 5px;
+        box-shadow: 0 1px 0 rgba(255, 255, 255, 0.95) inset, 0 1px 2px rgba(20, 60, 110, 0.12);
       }
-      button:hover { background: #2a2a2a; color: #ddd; }
-      button:active { background: #333; }
+      button:hover { background: linear-gradient(180deg, #ffffff 0%, #f6faff 50%, #e9f2fc 100%); color: #0d1d30; }
+      button:active { background: linear-gradient(180deg, #dfe9f5 0%, #edf3fa 100%); }
 
       .btn-play { min-width: 70px; }
-      .btn-play.playing { color: #ff6644; }
+      .btn-play.playing { color: #e0521f; }
 
-      .btn-add { color: #4488ff; border-color: #336; }
-      .btn-add:hover { background: #1a2a3a; }
+      .btn-add { color: var(--blue); border-color: rgba(34, 115, 220, 0.45); }
+      .btn-add:hover { background: linear-gradient(180deg, #ffffff 0%, #eef5ff 50%, #dcebff 100%); }
 
       .scrubber {
         flex: 1;
-        accent-color: #555;
+        accent-color: var(--blue);
         height: 4px;
         cursor: pointer;
       }
 
       select {
-        background: #1a1a1a;
-        color: #aaa;
-        border: 1px solid #333;
+        background: linear-gradient(180deg, #ffffff 0%, #f3f7fc 100%);
+        color: var(--ink);
+        border: 1px solid var(--line);
         padding: 3px 6px;
         font-family: inherit;
         font-size: 11px;
-        border-radius: 2px;
+        border-radius: 5px;
         cursor: pointer;
+        box-shadow: 0 1px 0 rgba(255, 255, 255, 0.95) inset;
       }
-      select:focus { outline: 1px solid #555; }
+      select:focus { outline: 1px solid rgba(34, 115, 220, 0.55); }
 
       label {
-        color: #666;
+        color: var(--ink-3);
         font-size: 10px;
         text-transform: uppercase;
         letter-spacing: 0.5px;
       }
 
       input[type="checkbox"] {
-        accent-color: #555;
+        accent-color: var(--blue);
         cursor: pointer;
       }
 
@@ -106,9 +121,13 @@
         overflow-y: auto;
         padding: 8px;
         pointer-events: auto;
-        background: #161616;
-        border-right: 1px solid #282828;
-        border-bottom: 1px solid #282828;
+        color: var(--ink-2);
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.66) 0%, rgba(240, 246, 252, 0.52) 100%);
+        backdrop-filter: blur(18px) saturate(1.6);
+        -webkit-backdrop-filter: blur(18px) saturate(1.6);
+        border-right: 1px solid rgba(255, 255, 255, 0.85);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.6);
+        box-shadow: -1px 0 0 rgba(32, 72, 122, 0.12) inset, 8px 0 28px rgba(16, 50, 96, 0.10);
       }
       .panel-controls select { max-width: 150px; }
 
@@ -120,7 +139,7 @@
       }
 
       .panel-label {
-        color: #555;
+        color: var(--ink-3);
         font-size: 10px;
         font-weight: bold;
         text-transform: uppercase;
@@ -129,12 +148,13 @@
       .btn-remove {
         background: none;
         border: none;
-        color: #555;
+        box-shadow: none;
+        color: var(--ink-3);
         font-size: 16px;
         padding: 0 4px;
         line-height: 1;
       }
-      .btn-remove:hover { color: #ff4444; }
+      .btn-remove:hover { background: none; color: #e0441f; }
 
       .control-row {
         display: flex;
@@ -145,29 +165,29 @@
       .control-row label { min-width: 48px; }
 
       .trick-desc {
-        color: #444;
+        color: var(--ink-3);
         font-size: 10px;
         margin-top: 2px;
         font-style: italic;
       }
 
       .side-row { gap: 4px; }
-      .side-radio { accent-color: #555; cursor: pointer; }
+      .side-radio { accent-color: var(--blue); cursor: pointer; }
       .side-label {
-        color: #888;
+        color: var(--ink-2);
         font-size: 11px;
         margin-right: 4px;
         cursor: pointer;
       }
 
       .summary {
-        color: #7a8a9a;
+        color: #2f4b6b;
         font-size: 10px;
         margin-top: 6px;
         line-height: 1.35;
       }
       .readout {
-        color: #9ab;
+        color: #123a66;
         font-size: 10px;
         margin-top: 4px;
         white-space: pre;
@@ -176,7 +196,7 @@
       .side-wrap { display: inline-flex; align-items: center; gap: 4px; }
       .flag-wrap { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; }
       .flag-wrap label { margin-left: 6px; }
-      .time-label { color: #888; font-size: 10px; min-width: 44px; text-align: right; }
+      .time-label { color: var(--ink-2); font-size: 10px; min-width: 44px; text-align: right; }
 
 
       /* canvas takes full remaining space */

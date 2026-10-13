@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildApproachPath, landingSurface, KICKER } from './timeline';
 import type { SceneMode, KickerParams } from './timeline';
+import { createEnvironment } from './environment';
+import type { Environment } from './environment';
 
 export interface PanelScene {
   scene: THREE.Scene;
@@ -12,13 +14,20 @@ export interface PanelScene {
   setBedDepth(depth: number): void;
   // keep the orbit target on the skier while preserving the camera offset
   follow(target: THREE.Vector3, snap?: boolean): void;
+  /** the skier's position this frame: the sun keeps its shadow box on it */
+  setFocus(target: THREE.Vector3): void;
+  env: Environment;
   mode: SceneMode;
 }
 
-const SNOW = 0x2a2f36;
-const SNOW_EDGE = 0x3c434c;
-const TRAMP_BED = 0x1d2430;
-const TRAMP_FRAME = 0x556070;
+// the groomed lane: a shade off the fresh snow around it, its edges and fall line drawn in cold blue
+const SNOW = 0xeef3f8;
+const SNOW_EDGE = 0x9db3c9;
+const LANE_LINE = 0x8aa2bb;
+// a backyard trampoline: black mat, blue pads, galvanised frame
+const TRAMP_BED = 0x17191d;
+const TRAMP_PAD = 0x2f86e0;
+const TRAMP_FRAME = 0xb9c1ca;
 
 function buildSkiTerrain(k: KickerParams): THREE.Group {
   const g = new THREE.Group();
@@ -55,8 +64,13 @@ function buildSkiTerrain(k: KickerParams): THREE.Group {
   geom.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
   geom.setIndex(idx);
   geom.computeVertexNormals();
-  const mat = new THREE.MeshPhongMaterial({ color: SNOW, side: THREE.DoubleSide, flatShading: true });
-  g.add(new THREE.Mesh(geom, mat));
+  const mat = new THREE.MeshStandardMaterial({ color: SNOW, side: THREE.DoubleSide, roughness: 0.78 });
+  const lane = new THREE.Mesh(geom, mat);
+  lane.receiveShadow = true;
+  // the run takes the skier's shadow but casts none: the sun's shadow box rides with the skier,
+  // so a shadow from the table would slide in and out at its edge
+  lane.castShadow = false;
+  g.add(lane);
 
   // edge lines so the profile reads from any angle
   for (const x of [-half, half]) {
@@ -67,7 +81,7 @@ function buildSkiTerrain(k: KickerParams): THREE.Group {
   const center = profile.map((p) => new THREE.Vector3(0, p.y + 0.005, p.z));
   const centerLine = new THREE.Line(
     new THREE.BufferGeometry().setFromPoints(center),
-    new THREE.LineDashedMaterial({ color: 0x4a5260, dashSize: 0.3, gapSize: 0.2 }),
+    new THREE.LineDashedMaterial({ color: LANE_LINE, dashSize: 0.3, gapSize: 0.2 }),
   );
   centerLine.computeLineDistances();
   g.add(centerLine);
@@ -77,7 +91,7 @@ function buildSkiTerrain(k: KickerParams): THREE.Group {
   lip.position.set(0, 0.01, 0);
   g.add(lip);
   // knuckle marker
-  const knuckle = new THREE.Mesh(new THREE.BoxGeometry(width, 0.04, 0.06), new THREE.MeshBasicMaterial({ color: 0x556070 }));
+  const knuckle = new THREE.Mesh(new THREE.BoxGeometry(width, 0.04, 0.06), new THREE.MeshBasicMaterial({ color: 0x7f97b0 }));
   knuckle.position.set(0, -k.deckDrop + 0.01, k.knuckleZ);
   g.add(knuckle);
 
@@ -94,42 +108,51 @@ function buildTrampoline(): Trampoline {
   const g = new THREE.Group();
   const R = 2.1;
   const bedGeom = new THREE.CircleGeometry(R, 48);
-  const bedMat = new THREE.MeshPhongMaterial({ color: TRAMP_BED, side: THREE.DoubleSide });
+  const bedMat = new THREE.MeshStandardMaterial({ color: TRAMP_BED, side: THREE.DoubleSide, roughness: 0.55 });
   const bed = new THREE.Mesh(bedGeom, bedMat);
   bed.rotation.x = -Math.PI / 2;
+  bed.receiveShadow = true;
+  bed.castShadow = true;
   g.add(bed);
 
   // radial rings drawn on the bed help the eye read the dent
   for (const r of [0.7, 1.4]) {
-    const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.01, r + 0.01, 48), new THREE.MeshBasicMaterial({ color: 0x2f3a4a, side: THREE.DoubleSide }));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.012, r + 0.012, 48), new THREE.MeshBasicMaterial({ color: 0x4a515c, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.002;
     g.add(ring);
   }
 
-  const frame = new THREE.Mesh(new THREE.TorusGeometry(R + 0.22, 0.05, 8, 48), new THREE.MeshPhongMaterial({ color: TRAMP_FRAME }));
+  // the safety pad over the springs
+  const pad = new THREE.Mesh(new THREE.TorusGeometry(R + 0.13, 0.17, 10, 64), new THREE.MeshStandardMaterial({ color: TRAMP_PAD, roughness: 0.42 }));
+  pad.rotation.x = Math.PI / 2;
+  pad.scale.set(1, 1, 0.32);
+  pad.position.y = 0.02;
+  pad.castShadow = true;
+  pad.receiveShadow = true;
+  g.add(pad);
+  const frame = new THREE.Mesh(new THREE.TorusGeometry(R + 0.3, 0.045, 8, 64), new THREE.MeshStandardMaterial({ color: TRAMP_FRAME, metalness: 0.75, roughness: 0.32 }));
   frame.rotation.x = Math.PI / 2;
+  frame.position.y = -0.04;
+  frame.castShadow = true;
   g.add(frame);
-  // springs as a ring of thin lines
+  // springs as a ring of thin lines under the pad
   const springPts: THREE.Vector3[] = [];
-  for (let i = 0; i < 48; i++) {
-    const a = (i / 48) * Math.PI * 2;
-    springPts.push(new THREE.Vector3(Math.cos(a) * R, 0, Math.sin(a) * R), new THREE.Vector3(Math.cos(a) * (R + 0.2), 0, Math.sin(a) * (R + 0.2)));
+  for (let i = 0; i < 64; i++) {
+    const a = (i / 64) * Math.PI * 2;
+    springPts.push(new THREE.Vector3(Math.cos(a) * R, -0.01, Math.sin(a) * R), new THREE.Vector3(Math.cos(a) * (R + 0.28), -0.03, Math.sin(a) * (R + 0.28)));
   }
-  g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(springPts), new THREE.LineBasicMaterial({ color: 0x8a94a3 })));
-  // legs
-  const legGeom = new THREE.CylinderGeometry(0.04, 0.04, 1.0, 6);
-  const legMat = new THREE.MeshPhongMaterial({ color: TRAMP_FRAME });
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+  g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(springPts), new THREE.LineBasicMaterial({ color: 0xd8dde3 })));
+  // legs, W shaped pairs on the grass a metre below
+  const legGeom = new THREE.CylinderGeometry(0.04, 0.04, 1.0, 8);
+  const legMat = new THREE.MeshStandardMaterial({ color: TRAMP_FRAME, metalness: 0.75, roughness: 0.32 });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
     const leg = new THREE.Mesh(legGeom, legMat);
-    leg.position.set(Math.cos(a) * (R + 0.22), -0.5, Math.sin(a) * (R + 0.22));
+    leg.position.set(Math.cos(a) * (R + 0.3), -0.52, Math.sin(a) * (R + 0.3));
+    leg.castShadow = true;
     g.add(leg);
   }
-  // the whole trampoline sits with the bed at y = 0, the floor a meter below
-  const floor = new THREE.GridHelper(10, 20, 0x2a2a2a, 0x1e1e1e);
-  floor.position.y = -1.0;
-  g.add(floor);
 
   const pos = bedGeom.attributes.position as THREE.BufferAttribute;
   const base = new Float32Array(pos.array as Float32Array);
@@ -149,10 +172,10 @@ function buildTrampoline(): Trampoline {
 
 export function createPanelScene(canvas: HTMLCanvasElement): PanelScene {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x111111);
-  scene.fog = new THREE.Fog(0x111111, 30, 70);
+  // the sky, the mountains or the field, the sun and its shadows
+  const env = createEnvironment(scene);
 
-  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 30000);
   camera.position.set(6, 3, -4);
 
   const controls = new OrbitControls(camera, canvas);
@@ -160,14 +183,6 @@ export function createPanelScene(canvas: HTMLCanvasElement): PanelScene {
   controls.enableDamping = true;
   controls.dampingFactor = 0.1;
   controls.update();
-
-  scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-  const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
-  dirLight.position.set(5, 10, -3);
-  scene.add(dirLight);
-  const fill = new THREE.DirectionalLight(0x8899ff, 0.3);
-  fill.position.set(-4, 3, 6);
-  scene.add(fill);
 
   let kicker: KickerParams = KICKER;
   let skiTerrain = buildSkiTerrain(kicker);
@@ -179,6 +194,7 @@ export function createPanelScene(canvas: HTMLCanvasElement): PanelScene {
   const applyMode = () => {
     skiTerrain.visible = mode === 'skis';
     tramp.group.visible = mode === 'trampoline';
+    env.setMode(mode);
   };
   applyMode();
 
@@ -199,6 +215,7 @@ export function createPanelScene(canvas: HTMLCanvasElement): PanelScene {
     scene,
     camera,
     controls,
+    env,
     get mode() { return mode; },
     setMode(m: SceneMode) {
       if (m === mode) return;
@@ -212,7 +229,11 @@ export function createPanelScene(canvas: HTMLCanvasElement): PanelScene {
       disposeGroup(skiTerrain);
       skiTerrain = buildSkiTerrain(kicker);
       scene.add(skiTerrain);
+      env.setKicker(kicker);
       applyMode();
+    },
+    setFocus(target: THREE.Vector3) {
+      env.update(target);
     },
     setBedDepth(d: number) {
       tramp.setDepth(d);
