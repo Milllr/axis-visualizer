@@ -166,13 +166,12 @@ test('the clock waits for the first picture', async ({ page }) => {
 test('a place that got lost on the way is fetched again when somebody goes there', async ({ page }) => {
   page.off('console', complain);
   const lawn = /summer-front/;
-  const lost = page.waitForEvent('requestfailed', (request) => lawn.test(request.url()));
+  const lost = page.waitForEvent('console', (message) => message.type() === 'error' && message.args().length > 0);
   await page.route(lawn, (route) => route.abort());
   await page.goto('/#left-cork-720&at=0.5');
   await ready(page);
   await page.getByRole('button', { name: 'sequence' }).click();
   await lost;
-  await page.waitForTimeout(300);
   await expect(page.getByRole('alert')).toBeHidden();
   await page.unroute(lawn);
   const found = page.waitForResponse(lawn);
