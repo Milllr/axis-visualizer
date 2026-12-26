@@ -5,13 +5,23 @@
   "packageManager": "pnpm@12.16.1",
   "scripts": {
     "dev": "vite",
+    "look": "node tools/look.ts",
     "build": "vite build",
+    "check": "pnpm run \"/^check:/\" && playwright test",
     "check:types": "tsc",
-    "check:tests": "node --test --test-reporter=dot test/*.test.ts"
+    "check:lint": "oxlint --type-aware src test tools vite.config.ts playwright.config.ts",
+    "check:dead": "knip",
+    "check:rules": "node tools/rules.ts",
+    "check:tests": "node --test --test-reporter=dot test/*.test.ts",
+    "check:build": "vite build"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
     "@types/node": "22.20.8",
+    "knip": "6.56.2",
+    "lightningcss": "1.33.0",
+    "oxlint": "1.98.0",
+    "oxlint-tsgolint": "7.1.2000",
     "typescript": "7.1.2",
     "vite": "8.4.4"
   }
