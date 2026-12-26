@@ -1,235 +1,183 @@
-import * as THREE from 'three';
-import { createFigure, applyPose, SEG } from './figure';
-import type { Figure } from './figure';
-import { createPanelScene } from './scene';
-import type { PanelScene } from './scene';
-import { computeViewports, renderPanels, gridShape } from './multiView';
-import { createPanelUI, createPlaybackUI } from './ui';
-import type { PanelUI, PanelConfig } from './ui';
-import { bake, createBakedFrame } from './bake';
-import type { Baked, BakedFrame } from './bake';
-import { createOverlays, DEFAULT_FLAGS } from './overlays';
-import type { Overlays, OverlayFlags } from './overlays';
+import type { Place, Take } from './trick/take.ts';
+import { openBakery } from './show/bakery.ts';
+import { STOPS, advance } from './show/clock.ts';
+import { type Pane, type Player, isGone, isStacked, placed, recast, resize } from './show/layout.ts';
+import { linkTo, showFrom } from './show/link.ts';
+import { type Change, type Show, join, onStage, orbit, straighten, titleOf, zoom } from './show/show.ts';
+import { openTripod } from './show/tripod.ts';
+import { type Page, openPage } from './page/page.ts';
+import './look/tokens.css';
+import './page/page.css';
+import { screenFor } from './world/screen.ts';
+import { shoot } from './world/shots.ts';
 
-interface Panel {
-  panelScene: PanelScene;
-  figure: Figure;
-  overlays: Overlays;
-  baked: Baked;
-  frame: BakedFrame;
-  ui: PanelUI;
-}
+const SLOWEST = 1 / 20;
+const AT_ONCE = 1;
+const REST = 250;
+const LETTERS = 10_000;
+const PLACES = ['snow', 'trampoline'] as const;
+type Trouble = 'none' | 'loading' | 'drawing';
+const EXCUSES: Readonly<Record<Trouble, Parameters<Page['excuse']>>> = {
+  none: [''],
+  loading: ['the skier did not load.', 'try again'],
+  drawing: ['this browser cannot draw in 3d. try another one, or turn on hardware acceleration.'],
+};
 
-const MAX_PANELS = 4;
-const panels: Panel[] = [];
-let globalPlaying = false;
-let globalSpeed = 0.5;
-let globalT = 0; // 0 to 1 over each panel's timeline
-let follow = true;
-const flags: OverlayFlags = { ...DEFAULT_FLAGS };
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const linked = (): Show => {
+  const show = showFrom(location.hash);
+  return still && show.playing ? { ...show, playing: false, moment: STOPS.air } : show;
+};
 
-const canvas = document.getElementById('render-canvas') as HTMLCanvasElement;
-const panelsUiContainer = document.getElementById('panels-ui') as HTMLDivElement;
-const playbackBarContainer = document.getElementById('playback-bar') as HTMLDivElement;
+let show = linked();
+let players: Player[] = [];
+let last = 0;
+let awake = false;
+let held = false;
+let ready = false;
+let touched = false;
+let broken: Trouble = 'none';
+let resting = 0;
+const places = new Map<Place, 'asked' | 'dressed' | 'missing'>();
+const tripod = openTripod();
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setClearColor(0xdfeaf5);
-// a sunny day: filmic tone mapping (applied at the end of each panel's composer) and soft sun shadows
-renderer.toneMapping = THREE.NeutralToneMapping;
-renderer.toneMappingExposure = 0.85;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+const wake = (): void => {
+  if (awake || !players.length) return;
+  awake = true;
+  last = 0;
+  requestAnimationFrame(step);
+};
 
-function resizeCanvas(): void {
-  const parent = canvas.parentElement!;
-  renderer.setSize(parent.clientWidth, parent.clientHeight);
-}
+const dress = (place: Place): void => {
+  if (places.has(place)) return;
+  places.set(place, 'asked');
+  screen.dress(place);
+};
+const furnish = (): void => {
+  const wanted = new Set(show.columns.map(({ place }) => place));
+  for (const [place, state] of places) if (state === 'missing' && !wanted.has(place)) places.delete(place);
+  wanted.forEach(dress);
+  const missing = [...wanted].some((place) => places.get(place) === 'missing');
+  page.excuse(...EXCUSES[broken === 'none' && missing ? 'loading' : broken]);
+};
 
-// scope orbit controls to the viewport under the pointer
-canvas.addEventListener('pointerdown', (e) => {
-  const rect = canvas.getBoundingClientRect();
-  const mx = e.clientX - rect.left;
-  const my = e.clientY - rect.top;
-  const vps = computeViewports(panels.length, canvas.clientWidth, canvas.clientHeight);
-  panels.forEach((p) => { p.panelScene.controls.enabled = false; });
-  for (let i = 0; i < panels.length; i++) {
-    const vp = vps[i];
-    if (!vp) continue;
-    const domLeft = vp.x;
-    const domTop = canvas.clientHeight - vp.y - vp.height;
-    const domW = vp.width;
-    const domH = vp.height;
-    if (mx >= domLeft && mx <= domLeft + domW && my >= domTop && my <= domTop + domH) {
-      panels[i].panelScene.controls.enabled = true;
-      break;
+const settle = (): void => {
+  history.replaceState(null, '', linkTo(show));
+  bakery.take(join(show).columns.at(-1)!);
+};
+
+const paneNow = (): Pane => {
+  const { width, height } = page.canvas.getBoundingClientRect();
+  return { width, height, dense: devicePixelRatio };
+};
+
+const refresh = (): void => {
+  const stacked = isStacked(paneNow());
+  players = recast(players, onStage(show), show, stacked);
+  page.show(show, players, stacked);
+  tripod.aim({ ...show.view, wide: show.shot === 'wide' ? 1 : 0, up: show.choosing ? 1 : 0 });
+  document.title = titleOf(show);
+  furnish();
+  clearTimeout(resting);
+  resting = window.setTimeout(settle, REST);
+  wake();
+};
+const act = (change: Change): void => {
+  const next = change(show);
+  if (next === show) return;
+  show = next;
+  if (!players.length) return;
+  refresh();
+  if (!ready || touched) return;
+  touched = true;
+  PLACES.forEach(dress);
+};
+
+const page = openPage(
+  document.body,
+  show,
+  act,
+  {
+    turn: (across, up) => {
+      held = true;
+      act(orbit(across, up));
+    },
+    glide: (across, up) => {
+      held = false;
+      act(orbit(across, up));
+    },
+    zoom: (by) => act(zoom(by)),
+    straighten: () => act(straighten),
+  },
+  wake,
+);
+
+const fail = (trouble: Trouble, reason: unknown): void => {
+  console.error(reason);
+  if (broken !== 'drawing') broken = trouble;
+  furnish();
+};
+const bakery = openBakery(wake, (reason) => fail('loading', reason));
+const screen = screenFor((answer) => {
+  if ('failed' in answer) fail(answer.failed, answer.reason);
+  else if ('missing' in answer) {
+    console.error(answer.reason);
+    places.set(answer.missing, 'missing');
+    furnish();
+  } else {
+    places.set(answer.dressed, 'dressed');
+    if (!ready && show.columns.every(({ place }) => places.get(place) === 'dressed')) {
+      ready = true;
+      page.canvas.dataset['ready'] = '';
     }
+    wake();
   }
 });
 
-function configToBake(config: PanelConfig) {
-  return {
-    trickKey: config.trickKey,
-    rotationDeg: config.rotationDeg,
-    inversions: config.inversions,
-    spinDir: config.side,
-    isSwitch: config.isSwitch,
-    mode: config.mode,
-    grab: config.grab,
-    split: config.split,
-  };
-}
+const step = (now: number): void => {
+  const seconds = last ? Math.min(SLOWEST, (now - last) / 1000) : 0;
+  last = now;
+  const pane = paneNow();
+  const stacked = isStacked(pane);
 
-function rebuildPanel(panel: Panel, config: PanelConfig): void {
-  panel.baked = bake(configToBake(config));
-  panel.figure.setSkis(config.mode === 'skis');
-  panel.panelScene.setMode(config.mode);
-  panel.panelScene.setKicker(panel.baked.kicker);
-  panel.overlays.rebuild(panel.baked);
-  panel.ui.setSummary(panel.baked.summary);
-  panel.baked.sampleAt(globalT * panel.baked.duration, panel.frame);
-  panel.panelScene.follow(panel.frame.pivotPos, true);
-}
+  for (const player of players) {
+    const take = bakery.take(player.column);
+    if (take && (!ready || places.get(take.place) === 'dressed')) player.take = take;
+  }
+  const opening = players.every(({ take, column }) => take || places.get(column.place) !== 'dressed');
+  const eased = still || !ready ? AT_ONCE : seconds;
+  const resizing = opening && resize(players, eased);
+  const turning = tripod.follow(eased, held);
+  if (players.some((player) => isGone(player, show))) {
+    players = players.filter((player) => !isGone(player, show));
+    page.show(show, players, stacked);
+  }
+  const longest = players.reduce<Take | undefined>((best, { take, share }) => (take && share.to && take.flight > (best?.flight ?? 0) ? take : best), undefined);
+  const playing = ready && show.playing && longest;
+  if (playing) show = { ...show, moment: advance(show.moment, seconds * show.pace, playing) };
 
-function addPanel(): void {
-  if (panels.length >= MAX_PANELS) return;
+  const plots = placed(players, pane, page.covers(), stacked);
+  const swinging = tripod.aim(page.arrange(players, plots, stacked));
+  const from = tripod.now();
+  page.live(show, from.up, longest);
+  screen.show(shoot(players, plots, pane, show, from), pane);
 
-  const panelScene = createPanelScene(canvas);
-  const figure = createFigure(true);
-  // the skier throws its shadow on the snow or the grass (its ghosts do not)
-  figure.group.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; });
-  panelScene.scene.add(figure.group);
-  const overlays = createOverlays();
-  panelScene.scene.add(overlays.group);
+  awake = Boolean(playing) || resizing || turning || swinging;
+  if (awake) requestAnimationFrame(step);
+};
 
-  const panelRef: Panel = {
-    panelScene,
-    figure,
-    overlays,
-    baked: null!,
-    frame: createBakedFrame(),
-    ui: null!,
-  };
-
-  const ui = createPanelUI(
-    panels.length,
-    (config: PanelConfig) => rebuildPanel(panelRef, config),
-    () => {
-      const idx = panels.indexOf(panelRef);
-      if (idx >= 0) removePanel(idx);
-    },
-  );
-  panelRef.ui = ui;
-  panelsUiContainer.appendChild(ui.container);
-  panels.push(panelRef);
-
-  rebuildPanel(panelRef, ui.config);
-  // start the view a little behind and to the side of the skier
-  panelScene.camera.position.copy(panelRef.frame.pivotPos).add(new THREE.Vector3(4.2, 1.4, -2.2));
-  panelScene.controls.target.copy(panelRef.frame.pivotPos);
-  panelScene.controls.update();
-  updateViewports();
-}
-
-function removePanel(index: number): void {
-  if (panels.length <= 1) return;
-  const panel = panels[index];
-  panel.ui.container.remove();
-  panel.overlays.dispose();
-  panel.panelScene.scene.traverse((obj) => {
-    if (obj instanceof THREE.Mesh) {
-      obj.geometry.dispose();
-      if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
-      else obj.material.dispose();
-    }
+const open = async (): Promise<void> => {
+  for (const { place } of show.columns) dress(place);
+  const letters = document.fonts.load('1em Boldonse');
+  await Promise.allSettled([Promise.race([letters, new Promise((late) => setTimeout(late, LETTERS))])]);
+  addEventListener('resize', refresh);
+  addEventListener('hashchange', () => {
+    show = linked();
+    refresh();
   });
-  panel.panelScene.controls.dispose();
-  panels.splice(index, 1);
-  panels.forEach((p, i) => p.ui.setLabel(`#${i + 1}`));
-  updateViewports();
-}
+  refresh();
+  await screen.open(page.canvas);
+  wake();
+};
 
-function updateViewports(): void {
-  resizeCanvas();
-  const { cols, rows } = gridShape(panels.length);
-  panelsUiContainer.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
-  panelsUiContainer.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
-  const vps = computeViewports(panels.length, canvas.clientWidth, canvas.clientHeight);
-  panels.forEach((p, i) => {
-    const vp = vps[i];
-    if (!vp) return;
-    p.panelScene.camera.aspect = vp.width / vp.height;
-    p.panelScene.camera.updateProjectionMatrix();
-  });
-}
-
-// ── playback ──
-
-const playbackUI = createPlaybackUI(
-  () => {
-    globalPlaying = !globalPlaying;
-    playbackUI.playBtn.textContent = globalPlaying ? '⏸ pause' : '▶ play';
-    playbackUI.playBtn.classList.toggle('playing', globalPlaying);
-  },
-  (t: number) => { globalT = t; },
-  (speed: number) => { globalSpeed = speed; },
-  () => addPanel(),
-  (flag, on) => { flags[flag] = on; },
-  (on) => { follow = on; },
-  flags,
-);
-playbackBarContainer.innerHTML = '';
-while (playbackUI.container.firstChild) playbackBarContainer.appendChild(playbackUI.container.firstChild);
-
-// ── render loop ──
-
-let prevTime = performance.now();
-const _offset = new THREE.Vector3();
-
-function animate(): void {
-  requestAnimationFrame(animate);
-  const now = performance.now();
-  const dt = Math.min((now - prevTime) / 1000, 0.1);
-  prevTime = now;
-
-  if (globalPlaying && panels.length > 0) {
-    const duration = panels[0].baked.duration;
-    globalT += (dt * globalSpeed) / duration;
-    if (globalT >= 1) globalT = 0;
-  }
-
-  for (const panel of panels) {
-    const { baked, frame, figure } = panel;
-    baked.sampleAt(globalT * baked.duration, frame);
-
-    applyPose(figure, frame.joints);
-    figure.joints.hip.position.y = SEG.hipHeight - frame.hipDrop;
-    _offset.copy(frame.comLocal).multiplyScalar(-1).applyQuaternion(frame.quat);
-    figure.group.position.copy(frame.pivotPos).add(_offset);
-    figure.group.quaternion.copy(frame.quat);
-
-    panel.overlays.update(baked, frame, flags);
-    panel.panelScene.setBedDepth(baked.config.mode === 'trampoline' ? frame.bedDepth : 0);
-    if (follow) panel.panelScene.follow(frame.pivotPos);
-    panel.panelScene.setFocus(frame.pivotPos);
-    panel.ui.updateReadout(frame);
-  }
-
-  if (panels.length > 0) {
-    playbackUI.scrubber.value = String(Math.round(globalT * 1000));
-    playbackUI.timeLabel.textContent = `${(globalT * panels[0].baked.duration).toFixed(2)}s`;
-  }
-
-  // viewports are in css pixels, three.js applies the pixel ratio itself
-  const vps = computeViewports(panels.length, canvas.clientWidth, canvas.clientHeight);
-  renderPanels(renderer, panels.map((p) => p.panelScene), vps);
-}
-
-window.addEventListener('resize', updateViewports);
-
-addPanel();
-animate();
-
-// debug handle for the console
-// panels and flags for tooling (the demo reel drives the app through them); THREE so a tool can add to a scene
-(window as unknown as { axisviz: unknown }).axisviz = { panels, flags, THREE, renderer };
+open().catch((error: unknown) => fail('drawing', error));

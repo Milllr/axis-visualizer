@@ -1,220 +1,24 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>axis visualizer</title>
-    <style>
-      /*
-       * Light and glassy: the bar is a glossy strip, each panel's controls are frosted
-       * glass over the 3d view, which runs on underneath them. Every size, padding and
-       * font is what it always was; only the surfaces and colours changed.
-       */
-      :root {
-        --ink: #17293d;
-        --ink-2: #3e546c;
-        --ink-3: #5f7389;
-        --blue: #2273dc;
-        --line: rgba(32, 72, 122, 0.2);
-      }
-      * { margin: 0; padding: 0; box-sizing: border-box; }
-      html, body { 
-        width: 100%; height: 100%; overflow: hidden;
-        background: #e6eef7; color: var(--ink-2);
-        font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
-        font-size: 12px;
-      }
-
-      #app {
-        display: flex;
-        flex-direction: column;
-        width: 100vw;
-        height: 100vh;
-      }
-
-      /* playback bar */
-      #playback-bar {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 6px 10px;
-        background: linear-gradient(180deg, #fdfeff 0%, #eef4fb 55%, #e2ebf6 100%);
-        border-bottom: 1px solid rgba(32, 72, 122, 0.16);
-        box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 4px 14px rgba(20, 60, 110, 0.10);
-        flex-shrink: 0;
-        z-index: 10;
-      }
-
-      button {
-        background: linear-gradient(180deg, #ffffff 0%, #f1f6fc 50%, #e2ebf6 100%);
-        color: var(--ink);
-        border: 1px solid var(--line);
-        padding: 4px 10px;
-        font-family: inherit;
-        font-size: 11px;
-        cursor: pointer;
-        border-radius: 5px;
-        box-shadow: 0 1px 0 rgba(255, 255, 255, 0.95) inset, 0 1px 2px rgba(20, 60, 110, 0.12);
-      }
-      button:hover { background: linear-gradient(180deg, #ffffff 0%, #f6faff 50%, #e9f2fc 100%); color: #0d1d30; }
-      button:active { background: linear-gradient(180deg, #dfe9f5 0%, #edf3fa 100%); }
-
-      .btn-play { min-width: 70px; }
-      .btn-play.playing { color: #e0521f; }
-
-      .btn-add { color: var(--blue); border-color: rgba(34, 115, 220, 0.45); }
-      .btn-add:hover { background: linear-gradient(180deg, #ffffff 0%, #eef5ff 50%, #dcebff 100%); }
-
-      .scrubber {
-        flex: 1;
-        accent-color: var(--blue);
-        height: 4px;
-        cursor: pointer;
-      }
-
-      select {
-        background: linear-gradient(180deg, #ffffff 0%, #f3f7fc 100%);
-        color: var(--ink);
-        border: 1px solid var(--line);
-        padding: 3px 6px;
-        font-family: inherit;
-        font-size: 11px;
-        border-radius: 5px;
-        cursor: pointer;
-        box-shadow: 0 1px 0 rgba(255, 255, 255, 0.95) inset;
-      }
-      select:focus { outline: 1px solid rgba(34, 115, 220, 0.55); }
-
-      label {
-        color: var(--ink-3);
-        font-size: 10px;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-      }
-
-      input[type="checkbox"] {
-        accent-color: var(--blue);
-        cursor: pointer;
-      }
-
-      /* main content area */
-      #main-content {
-        display: flex;
-        flex: 1;
-        position: relative;
-        overflow: hidden;
-      }
-
-      /* one grid cell per panel, the controls dock in a column on the left of each cell */
-      #panels-ui {
-        position: absolute;
-        top: 0; left: 0; right: 0; bottom: 0;
-        display: grid;
-        z-index: 5;
-        pointer-events: none;
-      }
-
-      .panel-controls {
-        width: 224px;
-        height: 100%;
-        justify-self: start;
-        overflow-y: auto;
-        padding: 8px;
-        pointer-events: auto;
-        color: var(--ink-2);
-        background: linear-gradient(180deg, rgba(255, 255, 255, 0.74) 0%, rgba(242, 247, 252, 0.64) 100%);
-        backdrop-filter: blur(18px) saturate(1.05);
-        -webkit-backdrop-filter: blur(18px) saturate(1.05);
-        border-right: 1px solid rgba(255, 255, 255, 0.85);
-        border-bottom: 1px solid rgba(255, 255, 255, 0.6);
-        box-shadow: -1px 0 0 rgba(32, 72, 122, 0.12) inset, 8px 0 28px rgba(16, 50, 96, 0.10);
-      }
-      .panel-controls select { max-width: 150px; }
-
-      .panel-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 4px;
-      }
-
-      .panel-label {
-        color: var(--ink-3);
-        font-size: 10px;
-        font-weight: bold;
-        text-transform: uppercase;
-      }
-
-      .btn-remove {
-        background: none;
-        border: none;
-        box-shadow: none;
-        color: var(--ink-3);
-        font-size: 16px;
-        padding: 0 4px;
-        line-height: 1;
-      }
-      .btn-remove:hover { background: none; color: #e0441f; }
-
-      .control-row {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        margin-bottom: 3px;
-      }
-      .control-row label { min-width: 48px; }
-
-      .trick-desc {
-        color: var(--ink-3);
-        font-size: 10px;
-        margin-top: 2px;
-        font-style: italic;
-      }
-
-      .side-row { gap: 4px; }
-      .side-radio { accent-color: var(--blue); cursor: pointer; }
-      .side-label {
-        color: var(--ink-2);
-        font-size: 11px;
-        margin-right: 4px;
-        cursor: pointer;
-      }
-
-      .summary {
-        color: #2f4b6b;
-        font-size: 10px;
-        margin-top: 6px;
-        line-height: 1.35;
-      }
-      .readout {
-        color: #123a66;
-        font-size: 10px;
-        margin-top: 4px;
-        white-space: pre;
-        line-height: 1.35;
-      }
-      .side-wrap { display: inline-flex; align-items: center; gap: 4px; }
-      .flag-wrap { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; }
-      .flag-wrap label { margin-left: 6px; }
-      .time-label { color: var(--ink-2); font-size: 10px; min-width: 44px; text-align: right; }
-
-
-      /* canvas takes full remaining space */
-      #render-canvas {
-        width: 100%;
-        height: 100%;
-        display: block;
-      }
-    </style>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>axis</title>
+    <meta name="description" content="put ski tricks side by side and see what makes a cork a cork" />
+    <meta name="theme-color" content="#12327c" />
+    <meta property="og:title" content="axis" />
+    <meta property="og:description" content="put ski tricks side by side and see what makes a cork a cork" />
+    <meta property="og:url" content="https://axis.mllr.ca/" />
+    <meta property="og:image" content="https://axis.mllr.ca/share.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://axis.mllr.ca/" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/src/look/fonts/boldonse.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/src/look/fonts/national-park.woff2" />
+    <link rel="icon" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/icon.png" />
+    <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
-    <div id="app">
-      <div id="playback-bar"></div>
-      <div id="main-content">
-        <div id="panels-ui"></div>
-        <canvas id="render-canvas"></canvas>
-      </div>
-    </div>
-    <script type="module" src="/src/main.ts"></script>
+    <noscript>this needs javascript to draw the skier.</noscript>
   </body>
 </html>
