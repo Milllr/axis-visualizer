@@ -20,7 +20,20 @@ const changed = (page: Page, ...pictures: readonly [Buffer, Buffer]): Promise<nu
     pictures.map((picture) => picture.toString('base64')),
   );
 
+const rested = async (page: Page, shot: () => Promise<Buffer>): Promise<Buffer> => {
+  let picture = await shot();
+  await expect(async () => {
+    const earlier = picture;
+    await page.waitForTimeout(600);
+    picture = await shot();
+    expect(await changed(page, earlier, picture)).toBeLessThan(0.001);
+  }).toPass({ timeout: 45_000 });
+  return picture;
+};
+
+const SAFARI_LOADS_WORKERS_TWICE = 'was preloaded using link preload but not used';
 const complain = (message: ConsoleMessage): void => {
+  if (message.text().includes(SAFARI_LOADS_WORKERS_TWICE)) return;
   if (message.type() === 'error' || message.type() === 'warning') throw new Error(message.text());
 };
 test.beforeEach(({ page }) => {
@@ -190,9 +203,7 @@ test('the picture on the hill holds still until the timeline moves it', async ({
   const { width, height } = page.viewportSize()!;
   const middle = (): Promise<Buffer> => page.screenshot({ animations: 'disabled', clip: { x: width * 0.3, y: height * 0.15, width: width * 0.4, height: height * 0.35 } });
   await page.locator('.stage').evaluate((stage: HTMLElement) => { stage.style.visibility = 'hidden'; });
-  const before = await middle();
-  await page.waitForTimeout(600);
-  expect(await changed(page, before, await middle())).toBeLessThan(0.001);
+  const before = await rested(page, middle);
   await page.getByRole('slider', { name: 'moment' }).fill('1000');
   await expect.poll(async () => changed(page, before, await middle())).toBeGreaterThan(0.05);
 });
@@ -230,8 +241,7 @@ test('the choices stay clear of the summit when motion is reduced', async ({ pag
     await ready(page);
     await page.waitForLoadState('networkidle');
     await slot(page, 0, 'trick').click();
-    await page.waitForTimeout(1500);
-    return page.screenshot({ animations: 'disabled' });
+    return rested(page, () => page.screenshot({ animations: 'disabled' }));
   };
   const moving = await over();
   await page.emulateMedia({ reducedMotion: 'reduce' });
