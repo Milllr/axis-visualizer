@@ -385,6 +385,17 @@ test('the glass never jumps up while a trick comes or goes', async ({ page, isMo
   await ready(page);
   const glass = page.locator('.sheet');
   const height = async (): Promise<number> => (await glass.boundingBox())!.height;
+  const settled = async (tricks: number): Promise<number> => {
+    await expect(page.locator('.strip')).toHaveCount(tricks);
+    let last = 0;
+    await expect(async () => {
+      const earlier = last;
+      await page.waitForTimeout(700);
+      last = await height();
+      expect(last).toBe(earlier);
+    }).toPass({ timeout: 30_000 });
+    return last;
+  };
   await glass.evaluate((sheet) => {
     const note = (): void => {
       sheet.dataset['most'] = String(Math.max(Number(sheet.dataset['most'] ?? 0), sheet.getBoundingClientRect().height));
@@ -393,13 +404,11 @@ test('the glass never jumps up while a trick comes or goes', async ({ page, isMo
   });
   const before = await height();
   await page.getByRole('button', { name: 'add' }).click();
-  await page.waitForTimeout(1200);
-  const beside = await height();
+  const beside = await settled(3);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'remove left cork 720' }).click();
-  await page.waitForTimeout(1200);
-  await expect(page.locator('.strip')).toHaveCount(2);
-  expect(Number(await glass.getAttribute('data-most'))).toBeLessThan(Math.max(before, beside, await height()) + 1);
+  const after = await settled(2);
+  expect(Number(await glass.getAttribute('data-most'))).toBeLessThan(Math.max(before, beside, after) + 1);
 });
 
 test('speed, shot and what is drawn', async ({ page }) => {
