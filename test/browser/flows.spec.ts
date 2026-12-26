@@ -81,6 +81,20 @@ test('every word on the glass changes the trick it names', async ({ page, isMobi
   await expect(slot(page, 0, 'on')).toHaveText('trampoline');
 });
 
+test('nothing jumps while the page opens', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'safari does not report jumps');
+  await page.addInitScript(() => {
+    new PerformanceObserver((list) => {
+      const jumps = list.getEntries().map((entry) => (entry as PerformanceEntry & { value: number }).value);
+      document.documentElement.dataset['jumped'] = String(jumps.reduce((sum, each) => sum + each, Number(document.documentElement.dataset['jumped'] ?? 0)));
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+  await page.goto('/');
+  await ready(page);
+  await page.waitForTimeout(1000);
+  expect(Number((await page.locator('html').getAttribute('data-jumped')) ?? 0)).toBeLessThan(0.07);
+});
+
 test('the words fit even when their font comes late and somebody is already busy', async ({ page }) => {
   await page.route(/boldonse/, async (route) => {
     await page.waitForSelector('.sheet', { state: 'attached' });
