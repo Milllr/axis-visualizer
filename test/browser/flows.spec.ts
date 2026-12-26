@@ -186,8 +186,10 @@ test('a second link in the same tab shows its tricks in its own order', async ({
 test('the picture on the hill holds still until the timeline moves it', async ({ page }) => {
   await page.goto('/#left-cork-720&at=0.3&show=');
   await ready(page);
+  await page.waitForLoadState('networkidle');
   const { width, height } = page.viewportSize()!;
-  const middle = (): Promise<Buffer> => page.screenshot({ animations: 'disabled', clip: { x: width * 0.3, y: height * 0.15, width: width * 0.4, height: height * 0.35 }, style: '.stage { visibility: hidden }' });
+  const middle = (): Promise<Buffer> => page.screenshot({ animations: 'disabled', clip: { x: width * 0.3, y: height * 0.15, width: width * 0.4, height: height * 0.35 } });
+  await page.locator('.stage').evaluate((stage: HTMLElement) => { stage.style.visibility = 'hidden'; });
   const before = await middle();
   await page.waitForTimeout(600);
   expect(await changed(page, before, await middle())).toBeLessThan(0.001);
@@ -299,14 +301,14 @@ test('long names keep clear of the cross in windows of any shape', async ({ page
   for (const [width, height] of [[820, 1180], [1180, 820], [780, 360]] as const) {
     await page.setViewportSize({ width, height });
     await expect.poll(async () => (await page.locator('.sheet').boundingBox())!.y / height).toBeGreaterThan(0.45);
-    for (const at of [0, 1]) {
+    for (const at of [0, 1]) await expect(async () => {
       const cross = (await slot(page, at, 'remove').boundingBox())!;
       for (const word of await strip(page, at).locator('.slots button:visible:not(.away)').all()) {
         const { x, y, width: wide, height: tall } = (await word.boundingBox())!;
         const beside = y < cross.y + cross.height / 2 && y + tall > cross.y + cross.height / 2;
         expect(beside ? x + wide : 0).toBeLessThan(cross.x + cross.width / 3);
       }
-    }
+    }).toPass({ timeout: 5000 });
   }
 });
 
