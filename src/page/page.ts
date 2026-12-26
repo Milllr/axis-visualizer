@@ -28,6 +28,7 @@ const KEYS: Readonly<Record<string, Change>> = {
 export interface Page {
   readonly canvas: HTMLCanvasElement;
   readonly covers: () => Covers;
+  readonly measure: () => void;
   readonly show: (show: Show, players: readonly Player[], stacked: boolean) => void;
   readonly arrange: (players: readonly Player[], plots: readonly Plot[], stacked: boolean) => Summit;
   readonly live: (now: Pick<Show, 'moment' | 'playing'>, up: number, longest: Take | undefined) => void;
@@ -50,12 +51,15 @@ export const openPage = (root: HTMLElement, first: Show, act: (change: Change) =
   let summit: Summit = { peak: 0, clear: 0 };
   let covers: Covers = { sheet: 0, strips: new Map() };
   let tallest = 0;
-  const measure = new ResizeObserver(() => {
+  const measure = (): void => {
     const tall = (node: HTMLElement): number => node.getBoundingClientRect().height;
     covers = { sheet: tall(sheet), strips: new Map([...views].map(([id, { strip }]) => [id, tall(strip)])) };
+  };
+  const watch = new ResizeObserver(() => {
+    measure();
     resized();
   });
-  measure.observe(sheet);
+  watch.observe(sheet);
 
   feel(stage, hands);
   stage.addEventListener('click', ({ target, detail }) => {
@@ -89,6 +93,7 @@ export const openPage = (root: HTMLElement, first: Show, act: (change: Change) =
   return {
     canvas,
     covers: () => covers,
+    measure,
     show: (next, players, stacked) => {
       show = next;
       const seen = new Set(players.map(({ id }) => id));
@@ -105,7 +110,7 @@ export const openPage = (root: HTMLElement, first: Show, act: (change: Change) =
           views.set(id, view);
           stage.insertBefore(view.sky, stage.children[i] ?? null);
           strips.insertBefore(view.strip, strips.children[i] ?? null);
-          measure.observe(view.strip);
+          watch.observe(view.strip);
         }
         view.show(now.find((each) => each.id === id) ?? column, next.columns.find((each) => each.id === id) ?? column, next);
       });

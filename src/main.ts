@@ -134,7 +134,7 @@ const screen = screenFor((answer) => {
   }
 });
 
-const step = (now: number): void => {
+const draw = (now: number): boolean => {
   const seconds = last ? Math.min(SLOWEST, (now - last) / 1000) : 0;
   last = now;
   const pane = paneNow();
@@ -162,7 +162,10 @@ const step = (now: number): void => {
   page.live(show, from.up, longest);
   screen.show(shoot(players, plots, pane, show, from), pane);
 
-  awake = Boolean(playing) || resizing || turning || swinging;
+  return Boolean(playing) || resizing || turning || swinging;
+};
+const step = (now: number): void => {
+  awake = draw(now);
   if (awake) requestAnimationFrame(step);
 };
 
@@ -181,6 +184,9 @@ const open = async (): Promise<void> => {
     refresh();
   });
   refresh();
+  draw(0);
+  page.measure();
+  draw(0);
   await screen.open(page.canvas);
   wake();
 };
