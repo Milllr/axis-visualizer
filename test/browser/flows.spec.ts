@@ -369,8 +369,9 @@ test.describe('on a screen whose pixels do not line up', () => {
   const width = 1975;
   test.use({ viewport: { width, height: 1234 }, deviceScaleFactor: 1.75 });
 
-  test('one sky runs behind all the tricks', async ({ page, isMobile }) => {
+  test('one sky runs behind all the tricks', async ({ page, isMobile, browserName }) => {
     test.skip(isMobile, 'a phone stacks them');
+    test.skip(browserName === 'webkit', 'no apple screen has such pixels');
     await page.goto('/#left-cork-720&left-bio-720&left-misty-720&at=0.4');
     await ready(page);
     const sky = (x: number): Promise<Buffer> => page.screenshot({ animations: 'disabled', clip: { x: Math.round(x), y: 0, width: 16, height: 16 } });
