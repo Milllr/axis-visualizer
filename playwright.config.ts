@@ -22,7 +22,7 @@ const safari = [
 export default defineConfig({
   testDir: 'test/browser',
   fullyParallel: true,
-  workers: 4,
+  workers: process.platform === 'darwin' ? 2 : 4,
   reporter: 'line',
   timeout: 120_000,
   expect: { timeout: 10_000 },
