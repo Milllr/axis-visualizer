@@ -223,6 +223,21 @@ test('choosing a trick fills the sky and leaves it again', async ({ page }) => {
   await expect(page).toHaveTitle('left rodeo 720');
 });
 
+test('the choices stay clear of the summit when motion is reduced', async ({ page }) => {
+  const over = async (): Promise<Buffer> => {
+    await page.goto('about:blank');
+    await page.goto('/#left-cork-720&at=0.36&show=');
+    await ready(page);
+    await page.waitForLoadState('networkidle');
+    await slot(page, 0, 'trick').click();
+    await page.waitForTimeout(1500);
+    return page.screenshot({ animations: 'disabled' });
+  };
+  const moving = await over();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await changed(page, moving, await over())).toBeLessThan(0.02);
+});
+
 test('turning the view while choosing keeps the choices, a click beside them puts them away', async ({ page, isMobile }) => {
   test.skip(isMobile, 'a mouse does this');
   await page.goto('/#left-cork-720&at=0.5');
