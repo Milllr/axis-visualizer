@@ -63,7 +63,7 @@
   --print: 176px;
   --cue: block;
 
-  --still: 1ms;
+  --still: 0s;
   --quick: 120ms;
   --smooth: 280ms;
   --settle: cubic-bezier(0.2, 0.9, 0.25, 1);
