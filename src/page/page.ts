@@ -50,14 +50,9 @@ export const openPage = (root: HTMLElement, first: Show, act: (change: Change) =
   let summit: Summit = { peak: 0, clear: 0 };
   let covers: Covers = { sheet: 0, strips: new Map() };
   let tallest = 0;
-  const makeRoom = (): void => {
-    tallest = Math.max(show.choosing ? tallest : 0, ...covers.strips.values());
-    if (tallest) pin(strips, { tall: `${tallest}px` });
-  };
   const measure = new ResizeObserver(() => {
     const tall = (node: HTMLElement): number => node.getBoundingClientRect().height;
     covers = { sheet: tall(sheet), strips: new Map([...views].map(([id, { strip }]) => [id, tall(strip)])) };
-    makeRoom();
     resized();
   });
   measure.observe(sheet);
@@ -115,10 +110,11 @@ export const openPage = (root: HTMLElement, first: Show, act: (change: Change) =
         view.show(now.find((each) => each.id === id) ?? column, next.columns.find((each) => each.id === id) ?? column, next);
       });
       tools.show(next, stacked);
-      makeRoom();
     },
     arrange: (players, plots, stacked) => {
       root.toggleAttribute('data-stacked', stacked);
+      tallest = Math.max(show.choosing ? tallest : 0, ...covers.strips.values());
+      if (tallest) pin(strips, { tall: `${tallest}px` });
       const shown = players.map(({ id }) => views.get(id)!);
       shown.forEach((view, i) => view.fill(plots[i]!));
       const wide = Math.max(...plots.map(({ area }) => area.width));
