@@ -166,9 +166,14 @@ const step = (now: number): void => {
   if (awake) requestAnimationFrame(step);
 };
 
+const styled = async (): Promise<void> => {
+  const styles = document.querySelector<HTMLLinkElement>('link[rel=stylesheet]');
+  if (styles && !styles.sheet) await new Promise((come) => styles.addEventListener('load', come));
+};
+
 const open = async (): Promise<void> => {
   for (const { place } of show.columns) dress(place);
-  const letters = document.fonts.load('1em Boldonse');
+  const letters = styled().then(() => document.fonts.load('1em Boldonse'));
   await Promise.allSettled([Promise.race([letters, new Promise((late) => setTimeout(late, LETTERS))])]);
   addEventListener('resize', refresh);
   addEventListener('hashchange', () => {

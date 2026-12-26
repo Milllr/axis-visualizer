@@ -20,11 +20,19 @@ const changed = (page: Page, ...pictures: readonly [Buffer, Buffer]): Promise<nu
     pictures.map((picture) => picture.toString('base64')),
   );
 
+const wordsFit = async (page: Page): Promise<void> => {
+  for (const word of await page.locator('h2 button').all()) {
+    const { x, width } = (await word.boundingBox())!;
+    expect(x).toBeGreaterThan(0);
+    expect(x + width).toBeLessThan(page.viewportSize()!.width);
+  }
+};
+
 const rested = async (page: Page, shot: () => Promise<Buffer>): Promise<Buffer> => {
   let picture = await shot();
   await expect(async () => {
     const earlier = picture;
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(1500);
     picture = await shot();
     expect(await changed(page, earlier, picture)).toBeLessThan(0.001);
   }).toPass({ timeout: 45_000 });
@@ -87,11 +95,17 @@ test('the words fit even when their font comes late and somebody is already busy
   await page.goto('/#left-cork-720&at=0.5');
   await ready(page);
   await expect(page.getByRole('button', { name: 'pause' })).toBeVisible();
-  for (const word of await page.locator('h2 button').all()) {
-    const { x, width } = (await word.boundingBox())!;
-    expect(x).toBeGreaterThan(0);
-    expect(x + width).toBeLessThan(page.viewportSize()!.width);
-  }
+  await wordsFit(page);
+});
+
+test('the words fit even when the styles come after the script', async ({ page }) => {
+  await page.route(/\.css$/, async (route) => {
+    await new Promise((later) => setTimeout(later, 1500));
+    await route.continue();
+  });
+  await page.goto('/#left-cork-720&at=0.5');
+  await ready(page);
+  await wordsFit(page);
 });
 
 test('opens without its letters when they are blocked', async ({ page }) => {
